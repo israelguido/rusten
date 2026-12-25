@@ -1,0 +1,6 @@
+networks:
+  default:
+    labels:
+      - dev.rusten.env=${RUSTEN_ENV_NAME}
+  rusten:
+    external: true

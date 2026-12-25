@@ -1,0 +1,8 @@
+services:
+  valkey:
+    image: valkey/valkey:${VALKEY_VERSION:-8}
+    volumes:
+      - valkey:/data
+
+volumes:
+  valkey:

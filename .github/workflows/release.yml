@@ -1,0 +1,99 @@
+# Publica os binários quando uma tag de versão é enviada (ex.: v0.1.0).
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    # Linux e macOS são prioridade: falha no Windows não impede a publicação
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir se a tag bate com a versão
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: rustup update stable && rustup default stable && rustup target add "$TARGET"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo test --locked
+      - run: cargo build --release --locked --target "$TARGET"
+      - name: Empacotar
+        run: |
+          mkdir dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            file="rusten-$TARGET.zip"
+            (cd "target/$TARGET/release" && 7z a "$GITHUB_WORKSPACE/dist/$file" rusten.exe)
+          else
+            file="rusten-$TARGET.tar.gz"
+            tar -czf "dist/$file" -C "target/$TARGET/release" rusten
+          fi
+          cd dist
+          if command -v sha256sum; then sha256sum "$file" > "$file.sha256"; else shasum -a 256 "$file" > "$file.sha256"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  # Instala a partir dos arquivos gerados, antes de publicar
+  verify:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    env:
+      RUSTEN_BASE_URL: http://127.0.0.1:8123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Instalar e criar um projeto
+        shell: bash
+        run: |
+          python -m http.server 8123 --bind 127.0.0.1 --directory dist 2>/dev/null || python3 -m http.server 8123 --bind 127.0.0.1 --directory dist &
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8123/
+          mkdir loja && cd loja
+          if [ "$RUNNER_OS" = Windows ]; then
+            pwsh -NoProfile -Command "Get-Content ../install.ps1 -Raw | Invoke-Expression; rusten env-init loja axum"
+          else
+            sh < ../install.sh
+            ~/.local/bin/rusten env-init loja axum
+          fi
+          test -f src/main.rs
+
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rusten $GITHUB_REF_NAME" --notes "Ambientes locais de desenvolvimento Rust com Docker."
+        env:
+          GH_TOKEN: ${{ github.token }}

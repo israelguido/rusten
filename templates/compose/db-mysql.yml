@@ -1,0 +1,17 @@
+services:
+  db:
+    image: mysql:${DB_DISTRIBUTION_VERSION:-8.4}
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-app}
+      MYSQL_USER: ${DB_USER:-app}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-app}
+      MYSQL_DATABASE: ${DB_NAME:-app}
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 2s
+      retries: 60
+    volumes:
+      - mysqldata:/var/lib/mysql
+
+volumes:
+  mysqldata:

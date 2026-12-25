@@ -1,0 +1,74 @@
+services:
+  traefik:
+    container_name: rusten-traefik
+    image: traefik:v3.6
+    command:
+      - --api=true
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=rusten
+      - --providers.docker.constraints=Label(`rusten`,`true`)
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.tls=true
+    ports:
+      - 127.0.0.1:80:80
+      - 127.0.0.1:443:443
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${RUSTEN_HOME}/traefik:/etc/traefik/dynamic:ro
+      - ${RUSTEN_HOME}/ssl/certs:/certs:ro
+    labels:
+      - rusten=true
+      - traefik.enable=true
+      - traefik.http.routers.traefik.rule=Host(`traefik.rusten.test`)
+      - traefik.http.routers.traefik.service=api@internal
+    restart: unless-stopped
+
+  dns:
+    container_name: rusten-dns
+    image: coredns/coredns:latest
+    command: ["-conf", "/Corefile"]
+    ports:
+      - 127.0.0.1:53:53/udp
+    volumes:
+      - ${RUSTEN_TEMPLATES}/services/Corefile:/Corefile:ro
+    restart: unless-stopped
+
+  mailpit:
+    container_name: rusten-mailpit
+    image: axllent/mailpit:latest
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    volumes:
+      - mailpit:/data
+    labels:
+      - rusten=true
+      - traefik.enable=true
+      - traefik.http.routers.mailpit.rule=Host(`webmail.rusten.test`)
+      - traefik.http.services.mailpit.loadbalancer.server.port=8025
+    restart: unless-stopped
+
+  portainer:
+    container_name: rusten-portainer
+    image: portainer/portainer-ce:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer:/data
+    labels:
+      - rusten=true
+      - traefik.enable=true
+      - traefik.http.routers.portainer.rule=Host(`portainer.rusten.test`)
+      - traefik.http.services.portainer.loadbalancer.server.port=9000
+    restart: unless-stopped
+
+volumes:
+  mailpit:
+  portainer:
+
+networks:
+  default:
+    name: rusten
+    external: true

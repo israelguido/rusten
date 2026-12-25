@@ -1,0 +1,5 @@
+services:
+  rust:
+    depends_on:
+      db:
+        condition: service_healthy

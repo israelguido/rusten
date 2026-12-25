@@ -1,0 +1,45 @@
+services:
+  rust:
+    build:
+      context: ${RUSTEN_TEMPLATES}/docker/rust
+      args:
+        RUST_VERSION: ${RUST_VERSION:-1.97}
+        APT_PACKAGES: ${RUSTEN_APT_PACKAGES:-}
+        RUSTEN_UID: ${RUSTEN_UID}
+        RUSTEN_GID: ${RUSTEN_GID}
+    image: rusten/${RUSTEN_ENV_NAME}
+    init: true
+    command: ["watchexec", "--restart", "--stop-timeout=1s", "--watch", "/app", "--exts", "rs,toml,html,sql", "--", "cargo", "run"]
+    env_file:
+      - path: ${RUSTEN_PROJECT_DIR}/.env
+      - path: ${RUSTEN_PROJECT_DIR}/.env.local
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: ${RUSTEN_APP_PORT:-8000}
+      # Menos informação de depuração compila mais rápido; use "full" para depurar
+      CARGO_PROFILE_DEV_DEBUG: ${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}
+      RUSTC_WRAPPER: sccache
+      SCCACHE_DIR: /sccache
+      SCCACHE_CACHE_SIZE: 5G
+    volumes:
+      - ${RUSTEN_PROJECT_DIR}:/app
+      - target:/target
+      - cargo:/usr/local/cargo/registry
+      - sccache:/sccache
+    networks: [default, rusten]
+    labels:
+      - rusten=true
+      - dev.rusten.name=${RUSTEN_ENV_NAME}
+      - dev.rusten.type=${RUSTEN_ENV_TYPE}
+      - dev.rusten.url=https://${TRAEFIK_SUBDOMAIN:-app}.${TRAEFIK_DOMAIN}
+      - traefik.enable=true
+      - traefik.http.routers.${RUSTEN_ENV_NAME}.rule=Host(`${TRAEFIK_DOMAIN}`) || Host(`${TRAEFIK_SUBDOMAIN:-app}.${TRAEFIK_DOMAIN}`)
+      - traefik.http.services.${RUSTEN_ENV_NAME}.loadbalancer.server.port=${RUSTEN_APP_PORT:-8000}
+
+volumes:
+  target:
+  cargo:
+  sccache:
+    name: rusten-sccache
+    external: true

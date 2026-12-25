@@ -1,0 +1,8 @@
+services:
+  redis:
+    image: redis:${REDIS_VERSION:-8}
+    volumes:
+      - redis:/data
+
+volumes:
+  redis:
