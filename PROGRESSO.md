@@ -28,6 +28,7 @@ Um item só é marcado depois de testado.
 - [ ] `debug`
 - [x] Instalador por `curl` criado e testado localmente (macOS Intel, Ubuntu e Alpine)
 - [x] Licença MIT
-- [ ] Publicar a `v0.1.0` com os binários, para o `curl` funcionar em outras máquinas
+- [x] `v0.1.0` publicada no repositório privado; instalador testado em Linux, macOS (Intel e Apple Silicon) e Windows
+- [ ] Liberar o `curl` para outras pessoas (exige um repositório público)
 - [ ] Uso completo testado em Linux (prioridade)
 - [ ] Uso completo testado em Windows
